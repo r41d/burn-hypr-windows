@@ -41,7 +41,7 @@ To try it out: `hyprctl plugin load <path>`.
 hl.config({
     plugin = {
         burn_my_windows = {
-            close_effect = "crt",           -- an effect, "random" or "none"
+            close_effect = "crt tv glide",  -- an effect, "random", "none", or a list of them
             close_effect_floating = "fire", -- the same for floating windows
             close_duration = 0,             -- ms, 0 for the default of the effect
             close_duration_floating = 0,
@@ -50,7 +50,8 @@ hl.config({
 })
 ```
 
-Without the `_floating` settings, floating windows use the other ones. Windows with the
+If there is a list, a random effect of it is used each time a window closes. Without the
+`_floating` settings, floating windows use the other ones. Windows with the
 `no_anim` rule have no effect, and `animations.enabled = false` turns all of them off.
 
 ## How it works

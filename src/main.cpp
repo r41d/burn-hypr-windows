@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <random>
+#include <sstream>
 
 #include "Effect.hpp"
 #include "LastContent.hpp"
@@ -52,15 +53,29 @@ static const SEffect*                  findEffect(const std::string& name) {
     return IT == std::ranges::end(EFFECTS) ? nullptr : &*IT;
 }
 
+static std::vector<std::string> splitNames(std::string names) {
+    std::ranges::replace(names, ',', ' ');
+    std::istringstream       stream(names);
+    std::vector<std::string> result;
+    for (std::string name; stream >> name;) {
+        result.emplace_back(name);
+    }
+    return result;
+}
+
+// Picks a random one of the effects in the setting, null for no effect
 static const SEffect* pickEffect(bool floating) {
     // An empty string is stored as STRVAL_EMPTY
     const auto  FLOATING = config.effectFloating->value();
-    const auto  NAME     = floating && !FLOATING.empty() && FLOATING != STRVAL_EMPTY ? FLOATING : config.effect->value();
+    const auto  NAMES    = splitNames(floating && !FLOATING.empty() && FLOATING != STRVAL_EMPTY ? FLOATING : config.effect->value());
+    if (NAMES.empty())
+        return nullptr;
 
     static auto engine = std::mt19937{std::random_device{}()};
-    if (NAME == "random")
-        return &EFFECTS[std::uniform_int_distribution<size_t>{0, std::size(EFFECTS) - 1}(engine)];
-    return findEffect(NAME);
+    const auto  RANDOM = [](size_t size) { return std::uniform_int_distribution<size_t>{0, size - 1}(engine); };
+
+    const auto& NAME = NAMES[RANDOM(NAMES.size())];
+    return NAME == "random" ? &EFFECTS[RANDOM(std::size(EFFECTS))] : findEffect(NAME);
 }
 
 static int pickDuration(const SEffect& effect, bool floating) {
@@ -71,15 +86,21 @@ static int pickDuration(const SEffect& effect, bool floating) {
     return effect.durationMs;
 }
 
-static std::expected<void, std::string> validateEffect(const std::string& name) {
-    if (name.empty() || name == STRVAL_EMPTY || name == "none" || name == "random" || findEffect(name))
+static std::expected<void, std::string> validateEffects(const std::string& names) {
+    if (names == STRVAL_EMPTY)
         return {};
 
-    std::string names;
-    for (const auto& e : EFFECTS) {
-        names += std::string{" "} + e.name;
+    for (const auto& name : splitNames(names)) {
+        if (name == "none" || name == "random" || findEffect(name))
+            continue;
+
+        std::string available;
+        for (const auto& e : EFFECTS) {
+            available += std::string{" "} + e.name;
+        }
+        return std::unexpected("unknown effect '" + name + "', use none, random or one of:" + available);
     }
-    return std::unexpected("unknown effect '" + name + "', use none, random or one of:" + names);
+    return {};
 }
 
 static int onTick(void*) {
@@ -152,10 +173,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     }
 
     using namespace Config::Values;
-    config.effect           = makeShared<CStringValue>("plugin:burn_my_windows:close_effect", "Effect for closing windows: a name, random or none", "fire",
-                                             SStringValueOptions{.validator = validateEffect});
+    config.effect           = makeShared<CStringValue>("plugin:burn_my_windows:close_effect", "Effect for closing windows: a name, random, none, or a list to pick a random one from", "fire",
+                                             SStringValueOptions{.validator = validateEffects});
     config.effectFloating   = makeShared<CStringValue>("plugin:burn_my_windows:close_effect_floating", "The same for floating windows. Uses close_effect if empty", "",
-                                                     SStringValueOptions{.validator = validateEffect});
+                                                     SStringValueOptions{.validator = validateEffects});
     config.duration         = makeShared<CIntValue>("plugin:burn_my_windows:close_duration", "Duration in ms, 0 for the default of the effect", 0,
                                             SIntValueOptions{.min = 0, .max = MAX_DURATION_MS});
     config.durationFloating = makeShared<CIntValue>("plugin:burn_my_windows:close_duration_floating", "The same for floating windows. Uses close_duration if 0", 0,
