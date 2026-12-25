@@ -1,5 +1,7 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
+#include <hyprland/src/config/values/types/BoolValue.hpp>
+#include <hyprland/src/config/values/types/FloatValue.hpp>
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/config/values/types/StringValue.hpp>
 #include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
@@ -12,6 +14,7 @@
 #include <hyprland/src/plugins/PluginAPI.hpp>
 
 #include <algorithm>
+#include <map>
 #include <random>
 #include <sstream>
 
@@ -26,6 +29,10 @@ static HANDLE        PHANDLE = nullptr;
 static struct {
     SP<Config::Values::CStringValue> effect, effectFloating;
     SP<Config::Values::CIntValue>    duration, durationFloating;
+
+    // The settings of the effects, see settings.hpp
+    std::map<std::string, SP<Config::Values::CFloatValue>> numbers;
+    std::map<std::string, SP<Config::Values::CBoolValue>>  switches;
 } config;
 
 static std::vector<WP<CEffectFadeout>> fadeouts;
@@ -76,6 +83,17 @@ static const SEffect* pickEffect(bool floating) {
 
     const auto& NAME = NAMES[RANDOM(NAMES.size())];
     return NAME == "random" ? &EFFECTS[RANDOM(std::size(EFFECTS))] : findEffect(NAME);
+}
+
+// The effect with the values of the config
+static SEffect configuredEffect(SEffect effect) {
+    for (auto& u : effect.uniforms) {
+        if (u.kind == BMW_NUMBER)
+            u.value[0] = config.numbers.at(u.option)->value();
+        else if (u.kind == BMW_SWITCH)
+            u.value[0] = config.switches.at(u.option)->value() ? 1.F : 0.F;
+    }
+    return effect;
 }
 
 static int pickDuration(const SEffect& effect, bool floating) {
@@ -130,7 +148,7 @@ static void startEffect(PHLWINDOW window) {
     if (!EFFECT)
         return;
 
-    const auto FADEOUT = CEffectFadeout::create(window, *EFFECT, pickDuration(*EFFECT, FLOATING));
+    const auto FADEOUT = CEffectFadeout::create(window, configuredEffect(*EFFECT), pickDuration(*EFFECT, FLOATING));
     if (!FADEOUT)
         return;
 
@@ -185,6 +203,19 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     HyprlandAPI::addConfigValueV2(PHANDLE, config.effectFloating);
     HyprlandAPI::addConfigValueV2(PHANDLE, config.duration);
     HyprlandAPI::addConfigValueV2(PHANDLE, config.durationFloating);
+    for (const auto& e : EFFECTS) {
+        for (const auto& u : e.uniforms) {
+            if (u.kind == BMW_NUMBER) {
+                const auto VALUE = makeShared<CFloatValue>(u.option, "Setting of a Burn My Windows effect", u.value[0], SFloatValueOptions{.min = u.min, .max = u.max});
+                HyprlandAPI::addConfigValueV2(PHANDLE, VALUE);
+                config.numbers.emplace(u.option, VALUE);
+            } else if (u.kind == BMW_SWITCH) {
+                const auto VALUE = makeShared<CBoolValue>(u.option, "Setting of a Burn My Windows effect", u.value[0] != 0.F);
+                HyprlandAPI::addConfigValueV2(PHANDLE, VALUE);
+                config.switches.emplace(u.option, VALUE);
+            }
+        }
+    }
     HyprlandAPI::reloadConfig();
 
     timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, onTick, nullptr);

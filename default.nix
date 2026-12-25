@@ -5,8 +5,8 @@ let
   # src/settings.hpp is made for this commit, see generate-settings.py for updating it.
   burn-my-windows = fetchgit {
     url = "https://github.com/Schneegans/Burn-My-Windows";
-    rev = "7d83cd10e423a11f560aec03888aa2e402191468"; # main, 2026-11-22
-    hash = "sha256-ErmpwuctW6bQx+BgxMOfudbMf3zwXQeHbpOmP760sSQ=";
+    rev = "ef3c527426f95711c7b3e81a5f144b54bf42e940"; # main, 2026-12-25
+    hash = "sha256-YL7laYkbA+fGouXeU+Bw88rNe5K+RZ+w6og14IeKBsU=";
   };
   shaders = runCommand "burn-hypr-windows-shaders" { } ''
     mkdir $out

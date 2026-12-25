@@ -54,6 +54,26 @@ If there is a list, a random effect of it is used each time a window closes. Wit
 `_floating` settings, floating windows use the other ones. Windows with the
 `no_anim` rule have no effect, and `animations.enabled = false` turns all of them off.
 
+### Settings of the effects
+
+The numbers and switches of the effects can be changed as well. They are named like in Burn My
+Windows, but with `_` instead of `-`. With these, `tv` collapses to a glowing line and then to
+a dot:
+
+```lua
+hl.config({
+    plugin = {
+        burn_my_windows = {
+            tv_scaling = 0.05,      -- 0.01 to 1, default 0.5
+            tv_glowing_line = true, -- default false
+        },
+    },
+})
+```
+
+[src/settings.hpp](src/settings.hpp) lists all of them with their default, minimum and maximum.
+Colors can not be changed yet.
+
 ## How it works
 
 1. When a window closes, Hyprland emits an event before it takes the snapshot for its own

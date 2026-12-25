@@ -2,8 +2,8 @@
 """Generates src/settings.hpp.
 
 Hyprland has no settings dialog for the Burn My Windows effects, so the plugin has a
-table with the default settings of each effect. Run this when changing the pinned
-Burn My Windows commit in default.nix:
+table with the default settings of each effect. Numbers and switches can be changed in the
+Hyprland config. Run this when changing the pinned Burn My Windows commit in default.nix:
 
   ./generate-settings.py <burn-my-windows> > src/settings.hpp
 
@@ -144,6 +144,8 @@ EFFECTS = {
     ],
     "tv": [
         color("uColor", "tv-effect-color"),
+        value("uScaling", "tv-scaling"),
+        value("uGlowingLine", "tv-glowing-line"),
     ],
     "tv-glitch": [
         rand("uSeed", 1),
@@ -179,15 +181,21 @@ HEADER = """\
 // Effects without uniforms are not from Burn My Windows, see shaders/.
 
 enum eUniformKind {
-    BMW_VALUE,
+    BMW_COLOR,  // can not be changed in the config
     BMW_RANDOM, // random values in [0..1), new for each animation
+    BMW_NUMBER,
+    BMW_SWITCH,
 };
 
 struct SEffectUniform {
     const char*          name  = nullptr;
-    eUniformKind         kind  = BMW_VALUE;
+    eUniformKind         kind  = BMW_COLOR;
     int                  count = 0;
     std::array<float, 4> value = {};
+
+    // Only for numbers and switches: the config option, and the range of numbers
+    const char* option = nullptr;
+    float       min = 0.F, max = 0.F;
 };
 
 struct SEffect {
@@ -220,6 +228,19 @@ def parse_color(key, setting, count):
     return [*(part / 255 for part in parts[:3]), alpha][:count]
 
 
+def parse_ranges(repo, name):  # from the sliders in the settings dialog
+    ranges = {}
+    for item in ET.parse(f"{repo}/resources/ui/adw/{name}.ui").iter("object"):
+        if item.get("class") == "GtkAdjustment":
+            props = {prop.get("name"): prop.text for prop in item.iter("property")}
+            ranges[item.get("id")] = float(props.get("lower", 0)), float(props["upper"])
+    return ranges
+
+
+def number(value):
+    return f"{float(f'{value:.6g}')!r}f"
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -240,17 +261,23 @@ def main():
         if len(uniforms) >= MAX_UNIFORMS:
             sys.exit(f"{name}: too many uniforms")
 
+        ranges = parse_ranges(repo, name)
         rows = []
         for uniform, kind, key, count in uniforms:
             if kind == "random":
                 rows.append(f'{{"{uniform}", BMW_RANDOM, {count}, {{}}}},')
                 continue
             if kind == "color":
-                values = parse_color(key, settings[key], count)
+                numbers = ", ".join(map(number, parse_color(key, settings[key], count)))
+                rows.append(f'{{"{uniform}", BMW_COLOR, {count}, {{{numbers}}}}},')
+                continue
+            default = number(parse_number(key, settings[key])[0])
+            option = f'"plugin:burn_my_windows:{key.replace("-", "_")}"'
+            if settings[key][0] == "b":
+                rows.append(f'{{"{uniform}", BMW_SWITCH, 1, {{{default}}}, {option}}},')
             else:
-                values = parse_number(key, settings[key])
-            numbers = ", ".join(f"{float(f'{number:.6g}')!r}f" for number in values)
-            rows.append(f'{{"{uniform}", BMW_VALUE, {count}, {{{numbers}}}}},')
+                limits = ", ".join(map(number, ranges[key]))
+                rows.append(f'{{"{uniform}", BMW_NUMBER, 1, {{{default}}}, {option}, {limits}}},')
         duration = DURATIONS.get(name, int(settings[f"{name}-animation-time"][1]))
         table[name] = (duration, rows)
 
